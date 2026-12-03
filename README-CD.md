@@ -1,6 +1,66 @@
-# Project 7
+# Project 7 - Continuous Deployment
 
-*Project Description Placeholder*
+## Project Overview
+
+Project continues [Project 6 that covers CI](README-CI.md) by covering CD, by automatically deploying website to an AWS EC2 instance. When a version tag is pushed GitHub Actions builds the image and pushes it to DockerHub. If workflow runs successfully GitHub webhook sends a signed payload to `webhook` listener on the instance that runs a script that pulls the new `latest` image and replaces running container. Website updates without anyone logging into the server. 
+
+## Tools and their roles
+
+| Tool | Role |
+| ---- | ---- |
+| GitHub Actions | Builds image and pushes it to DockerHub when a `v*.*.*` tag is pushed |
+| DockerHub | Stores `malakhovtsev/ceg3120-cicd` images that instance pulls |
+| GitHub webhook | Sends signed `workflow_run` payload to the instance pulls | 
+| AWS EC2 | Ubuntu server that runs website container, has Elastic IP and restricted security group |
+| Docker | Runs website container on the instance | 
+| `refresh.sh` | Script that stops old container, pulls `latest` and starts a new one |
+| adnanh's `webhook` | Listens on port 9000, checks signature, trigger rules and runs `refresh.sh` |
+| systemd | Runs `webhook` as a service starting on boot |
+| Mermaid | Language for the README diagram |
+
+### Diagram
+```mermaid
+flowchart LR
+    subgraph Local["Local machine"]
+        A["git tag -a vX.Y.Z<br/>git push origin vX.Y.Z"]
+    end
+
+    subgraph GitHub["GitHub"]
+        B["GitHub Actions workflow<br/>builds + pushes image"]
+        C["Repository webhook<br/>event: workflow_run"]
+    end
+
+    subgraph DockerHub["DockerHub"]
+        D["malakhovtsev/ceg3120-cicd<br/>tags: latest, X, X.Y"]
+    end
+
+    subgraph AWS["AWS EC2 - 34.205.115.48"]
+        E["webhook service<br/>:9000/hooks/refresh"]
+        F{"Valid signature and<br/>completed + success?"}
+        X["Ignored / rejected<br/>container unchanged"]
+        G["refresh.sh"]
+        H["website container<br/>port 80"]
+    end
+
+    A --> B
+    B -- push image --> D
+    B -- "run requested / in_progress / completed" --> C
+    C -- "signed POST payload" --> E
+    E --> F
+    F -- no --> X
+    F -- yes --> G
+    D -- "docker pull latest" --> G
+    G -- "stop + rm old, run new" --> H
+```
+> Diagram shows CD process from a new tag to a new container on the server<br><br>
+> **Local:** a version tag pushed to GitHub <br><br>
+> **GitHub:** Action builds the image and pushed to DockerHub. Repository webhook sends a signed `workflow_run` payload to the instance for each stage of the run<br><br>
+> **DockerHub:** stores the new image under `latest`, `major`, and `major.minor` tags<br><br>
+> **AWS:** the `webhook` service checks the signature and only acts on `completed` + `success` runs. Then `refresh.sh` pulls the new `latest` image and replaces the running container.
+
+### What is not working
+
+Everything in the project is working as intended
 
 ## Part 1 - Script a Refresh
 
