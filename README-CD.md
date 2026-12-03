@@ -80,7 +80,7 @@ docker pull malakhovtsev/ceg3120-cicd:latest
 docker run -it --rm -p 80:80 malakhovtsev/ceg3120-cicd:latest # for testing, -it runs it interactively
 docker run -d --name website -p 80:80 malakhovtsev/ceg3120-cicd:latest # after testing so does not capture the terminal
 ```
-**Recommendation:** after testing, use `-d` to have control over terminal, since `-it` ties the container to the terminal, and stops once you press Ctrl+C or close the terminal which will close the website.
+> **Recommendation:** after testing, use `-d` to have control over terminal, since `-it` ties the container to the terminal, and stops once you press Ctrl+C or close the terminal which will close the website.
 
 3. Check the container is serving the website:
 - `docker ps` shows the container is `Up` with `0.0.0.0:80 -> 80/tcp`
@@ -110,6 +110,8 @@ docker ps # needs to show new container ID running latest image on 0.0.0.0:80->8
 ```
 ![Refresh script before and after](images/cd-refresh-script.png)
 > Container having different ID after running the script, running the `latest` image from DockerHub
+
+**Restart behavior:**
 
 ![EC2 Restart Policy](images/ec2-restart-policy.png)
 > Docker restart policy is `unless-stopped` meaning it will run after reboot
