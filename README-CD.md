@@ -118,3 +118,71 @@ docker ps # needs to show new container ID running latest image on 0.0.0.0:80->8
 
 ![EC 2 Restart](images/ec2-restart.png)
 > Website running after reboot (uptime shows only 1 minute)
+
+## Part 2 - Listen
+
+### Configuring `webhook` listener on EC2 Instance
+
+1. Install [adnanh's `webhook`](https://github.com/adnanh/webhook):
+```bash
+sudo apt-get install -y webhook
+```
+
+**Verify** with `webhook -version`, which prints the version of webhook installed.
+
+**Definition file:** [deployment/hooks.json](deployment/hooks.json) defines one hook which runs `~/deployment/refresh.sh` script when all rules below are met:
+1. `payload-hmac-sha256`: the `X-Hub-Signature-256` header matches an HMAC of the payload made with shared secret, meaning it came from GitHub.
+2. `action` is `completed`, which means the workflow run has been finished.
+3. `workflow_run.conclusion` is `success`, meaning the run succeeded, new image on DockerHub is ready to pull.
+
+**Verify** the definition file loaded with
+```bash
+webhook -hooks ~/deployment/hooks.json -verbose
+```
+Should say something like:
+- Found 1 hook in file
+- loaded: refresh
+- serving hooks on http://0.0.0.0:9000/hooks/{id}
+
+![Hook loaded](images/webhook-hook-loaded.png)
+> `webhook` loaded with `refresh` from `~/deployment/hooks.json` and listening on port 9000
+
+**Verify `webhook` is recieveing payloads triggers it**
+
+Using `journalctl` can reveal if it is receiving the payloads with
+```bash
+journalctl -u webhook -f
+```
+Should show the output:
+```
+incoming HTTP POST request
+refresh got matched
+executing /home/ubuntu/deployment/refresh.sh
+# Some script output
+```
+
+One more verification is `docker ps` will show `website` container created with **new container ID** and **CREATED** shows *seconds ago*.
+
+### Configuring `webhook` service on EC2 Instance
+
+**Service file:** [deployment/webhook.service](deployment/webhook.service)
+- `After=network-online.target docker.service` starts after Docker and network are running
+- `User=ubuntu` runs as `ubuntu` under the `docker` group to avoid using `sudo`
+- `ExecStart=` runs `webhook` with `hooks.json` + logging
+- `Restart=on-failure` restarts `webhook` if crushes
+- `WantedBy=multi-user.target` starts on every boot
+
+**Enable and Start**
+```bash
+sudo cp ~/deployment/webhook.service /etc/systemd/system/webhook.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now webhook
+```
+
+**Verify** service is capturing payloads and triggering the script
+- `systemctl status webhook` shows `active (running)` and `enabled`.
+- `journalctl -u webhook -f` shows each incoming payload and the `refresh.sh` script output
+- `docker ps` shows the new container
+
+![Webhook status after reboot](images/webhook-service-status.png)
+> After EC2 Instance reboot, webhook is `enabled`, `active (running)` and loaded `refresh` hook by itself
