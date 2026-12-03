@@ -186,3 +186,68 @@ sudo systemctl enable --now webhook
 
 ![Webhook status after reboot](images/webhook-service-status.png)
 > After EC2 Instance reboot, webhook is `enabled`, `active (running)` and loaded `refresh` hook by itself
+
+## Part 3 - Send a Payload
+
+### Configuring GitHub webhook
+
+**Setting GitHub to send payloads**
+1. Settings -> Webhooks -> Add Webhook
+2. **Payload URL:** http://34.205.115.48:9000/hooks/refresh (Elastic IP, webhook port, hook ID)
+3. **Content type:** `application/json`
+4. **Secret:** same shared secret used in [hooks.json](deployment/hooks.json)
+5. **Events:** "Let me select individual events" -> only **Workflow runs**
+
+### Chosen event is `workflow_run`
+
+GitHub Actions workflow `requested` -> `in_progress` -> `completed`
+
+Hook **only** triggers on `action: completed` and `conclusion: success`, when Action finished pushing new image to DockerHub. `push` was considered, but it fires as soon as tag is pushed when Action is still building, meaning `refresh.sh` would pull old version of `latest` image.
+
+### Verifying successful delivery
+
+In webhook's `Recent Deliveries`: 
+- the `workflow_run.completed` delivery shows **Response 200**
+- body: `Refreshing website container`
+- `journalctl -u webhook` shows request from GitHub IP running `refresh.sh`
+
+![GitHub delivery](images/github-webhook-delivery.png)
+> The `workflow_run.completed` delivery got `200`
+
+![webhook log for the delivery](images/jounralctl-webhook-delivery.png)
+> Same delivery `webhook` log -> ran `refresh.sh` -> pulled new image -> started container
+
+### End-to-end
+
+![Before](images/e2e-before.png)
+> Before: container serving website 1.1.0
+
+![After](images/e2e-after.png)
+> After: container with new ID started by `webhook` serving website v1.2.0
+
+### Only triggers for GitHub validation
+
+- Security group only allows port 9000 from GitHub's IP ranges
+- `payload-hmac-sha256` rule rejects any request not signed with shared secret
+- Negative test: a request with a fake signature:
+```bash
+curl -i -X POST http://34.205.115.48:9000/hooks/refresh \
+-H "Content-Type: application/json" \
+-H "X-Hub-Signature-256: sha256=fakesignature" \
+-d '{"action":"completed","workflow_run":{"conclusion":"success"}}'
+```
+
+It is rejected as intended, `refresh.sh` does not run, `docker ps` shows the same container id:
+
+![Fake signature response](images/webhook-fakesignature-test.png)
+> Request with fake signature is rejected with `Error occurred while evaluating hook rules`
+
+![Fake signature log](images/webhook-fakesignature-log.png)
+> Log shows `invalid payload signatures`, no script run, container ID not changed
+
+### GitHub Webhooks vs DockerHub Webhooks
+| | GitHub webhook | DockerHub webhook |
+| - | - | - |
+| What/when sends payload | Repository events with `workflow_run` when action that builds and pushed the image completes | Image pushed to DockerHub repository at the end of action's push step |
+| How reciever verifies sender | HMAC-SHA256 signature in `X-Hub-Signature-256` using a shared secret + limited to GitHub IP ranges | Only URL secret|
+| Which I'd use | **This, Safe**, payloads can be verified | **Not This, Less Safe**, anyone with URL can trigger a deploy since its unsigned|
