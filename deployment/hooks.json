@@ -1,0 +1,42 @@
+[
+    {
+        "id": "refresh",
+        "execute-command": "/home/ubuntu/deployment/refresh.sh",
+        "command-working-directory": "/home/ubuntu/deployment",
+        "response-message": "Refreshing website container",
+        "trigger-rule": {
+            "and": [
+                {
+                    "match": {
+                        "type": "payload-hmac-sha256",
+                        "secret": "dcb012ee75f3d407b1d4016dcbbe6626f7c64390fd24834072a7a16a20acbf18",
+                        "parameter": {
+                            "source": "header",
+                            "name": "X-Hub-Signature-256"
+                        }
+                    }
+                },
+                {
+                    "match": {
+                        "type": "value",
+                        "value": "completed",
+                        "parameter": {
+                            "source": "payload",
+                            "name": "action"
+                        }
+                    }
+                },
+                {
+                    "match": {
+                        "type": "value",
+                        "value": "success",
+                        "parameter": {
+                            "source": "payload",
+                            "name": "workflow_run.conclusion"
+                        }
+                    }
+                }
+            ]
+        }
+    }
+]
