@@ -1,0 +1,112 @@
+# Project 7
+
+*Project Description Placeholder*
+
+## Part 1 - Script a Refresh
+
+### EC2 Instance details
+
+| Setting | Value |
+| ------- | ----- |
+| AMI | Ubuntu Server 24.04 LTS (x86_64), `ami-0b9493369813fed42`|
+| AMI Name | ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-20261129 |
+| Instance Type | t2.medium (2 CPU, 4 GB RAM) |
+| Volume | 30 GB `gp3` |
+| Region | `us-east-1` |
+| AZ | `us-east-1c` |
+| Elastic-IP | `34.205.115.48` |
+
+**Recommended Volume size** is chosen based on the requirements for OS, Docker storing old images (per tag), 30 GB seems like a safe volume without going too far.
+
+#### Security Group Configuration
+
+| Port | Protocol | Source | Description | 
+| ---- | -------- | ------ | ----------- |
+| 22 | TCP | `184.57.177.67/32` | SSH from Home IP |
+| 22 | TCP | `130.108.0.0/16` | SSH from Wright State |
+| 80 | TCP | `0.0.0.0/0` | Making website publicly reachable on the web |
+| 9000 | TCP | `184.57.177.67/32` | Testing webhook listener from home with `curl` |
+| 9000 | TCP | `192.30.252.0/22`, `185.199.108.0/22`, `140.82.112.0/20`, `143.55.64.0/20`, `9.234.106.48/28`, `9.234.98.160/28`, `9.234.98.176/28` | [GitHub webhook ranges](https://api.github.com/meta) |
+
+**Security Group justification:** Each rule only opens the bare minimum connection options for the tasks required, SSH limited to home IP and WSU, port 9000 only accepts GitHub's webhook listener and Home (for testing), port 80 open for everybody for seeing the actual website through HTTP.
+
+![EC2 Instance running](images/ec2-instance-running.png)
+> `MALAKHOVTSEV-CD` instance running as `t2.medium` with Elastic IP `34.205.115.48` attached
+
+![EC2 Inbound rules 1](images/ec2-inbound-rules.png)
+![EC2 Inbound rules 2](images/ec2-inbound-rules-2.png)
+> Security inbound rules: SSH from Home and WSU, HTTP from anywhere, port 9000 from Home and GitHub webhook ranges
+
+### Docker Setup on EC2 Instance
+
+1. Install dependencies (ca-ceritificates, curl, needed to download Docker's GPG key) and add Docker's apt repository:
+```bash
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable" | sudo tee /etc/apt/sources.list.d/docker.list
+```
+
+2. Install Docker:
+```bash
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+```
+
+3. Start Docker on boot, allow `ubuntu` user to run it without sudo for **automation**:
+```bash
+sudo systemctl enable --now docker
+sudo usermod -aG docker ubuntu
+```
+
+4. Confirm Docker is installed and can run containers:
+```bash
+docker --version # prints the installed version
+docker run hello-world # pulls a test container that prints "Hello from Docker!". If you see it, Docker can run containers
+docker ps # works without sudo
+```
+![Docker installed on the Instance](images/ec2-instance-docker-running.png)
+> Docker running on the instance, visible version, tested with a default `hello-world` repository. `docker ps` without sudo working
+
+### Tests on EC2 Instance
+
+1. Pull image from DockerHub:
+```bash
+docker pull malakhovtsev/ceg3120-cicd:latest
+```
+
+2. Run a container from the image:
+```bash
+docker run -it --rm -p 80:80 malakhovtsev/ceg3120-cicd:latest # for testing, -it runs it interactively
+docker run -d --name website -p 80:80 malakhovtsev/ceg3120-cicd:latest # after testing so does not capture the terminal
+```
+**Recommendation:** after testing, use `-d` to have control over terminal, since `-it` ties the container to the terminal, and stops once you press Ctrl+C or close the terminal which will close the website.
+
+3. Check the container is serving the website:
+- `docker ps` shows the container is `Up` with `0.0.0.0:80 -> 80/tcp`
+
+    ![Docker ps on the instance](images/ec2-docker-ps.png)
+    > Container running from DockerHub Image with port 80 mapped to the host
+
+- `curl localhost` returns website's HTML
+
+- `http://34.205.115.48` elastic ip on HTTP in a browser shows the website
+
+    ![Website in the browser](images/ec2-docker-instance-browser.png)
+    > Website served at Elastic IP 34.205.115.48 in the browser
+
+### Script: Container Application Refresh
+[deployment/refresh.sh](deployment/refresh.sh) replaces the running website container with the `latest` image:
+
+1. Stops and removes the old `website` container
+2. Pulls `malakhovtsev/ceg3120-cicd:latest` from DockerHub
+3. Runs a new container detached (`-d`) with `--restart unless-stopped`, comes back when Docker starts after reboots
+
+**Testing:**
+```bash
+docker ps # shows currently running containers
+~/deployment/refresh.sh # run the script
+docker ps # needs to show new container ID running latest image on 0.0.0.0:80->80/tcp
+```
+![Refresh script before and after](images/cd-refresh-script.png)
+> Container having different ID after running the script, running the `latest` image from DockerHub
