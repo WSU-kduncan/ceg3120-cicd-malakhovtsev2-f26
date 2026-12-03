@@ -147,7 +147,7 @@ Should say something like:
 ![Hook loaded](images/webhook-hook-loaded.png)
 > `webhook` loaded with `refresh` from `~/deployment/hooks.json` and listening on port 9000
 
-**Verify `webhook` is recieveing payloads triggers it**
+**Verify `webhook` is receiving payloads triggers it**
 
 Using `journalctl` can reveal if it is receiving the payloads with
 ```bash
