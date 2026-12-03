@@ -110,3 +110,9 @@ docker ps # needs to show new container ID running latest image on 0.0.0.0:80->8
 ```
 ![Refresh script before and after](images/cd-refresh-script.png)
 > Container having different ID after running the script, running the `latest` image from DockerHub
+
+![EC2 Restart Policy](images/ec2-restart-policy.png)
+> Docker restart policy is `unless-stopped` meaning it will run after reboot
+
+![EC 2 Restart](images/ec2-restart.png)
+> Website running after reboot (uptime shows only 1 minute)
