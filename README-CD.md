@@ -311,3 +311,21 @@ It is rejected as intended, `refresh.sh` does not run, `docker ps` shows the sam
 | What/when sends payload | Repository events with `workflow_run` when action that builds and pushed the image completes | Image pushed to DockerHub repository at the end of action's push step |
 | How reciever verifies sender | HMAC-SHA256 signature in `X-Hub-Signature-256` using a shared secret + limited to GitHub IP ranges | Only URL secret|
 | Which I'd use | **This, Safe**, payloads can be verified | **Not This, Less Safe**, anyone with URL can trigger a deploy since its unsigned|
+
+# Resources
+
+- [Docker Docs: Install Docker Engine on Ubuntu](https://docs.docker.com/engine/install/ubuntu/): adding Docker's apt repository and installing docker-ce on the instance
+- [Docker Docs: Linux post-installation steps](https://docs.docker.com/engine/install/linux-postinstall/): adding ubuntu to the docker group to run Docker without sudo
+- [Docker Docs: docker container run](https://docs.docker.com/reference/cli/docker/container/run/): the `-it`, `-d`, `--name`, `-p` and `--restart` flags used in testing and in refresh.sh
+- [httpd Docker image](https://hub.docker.com/_/httpd): base image of the website container running on the instance, that serves on the port 80
+- [docker/metadata-action](https://github.com/docker/metadata-action): the latest, major and major.minor tags created by the Project 6 workflow, `refresh.sh` pulls latest
+- [Semantic Versioning](https://semver.org/): choosing v1.2.0 for the end-to-end deployment test
+- [adnanh's webhook](https://github.com/adnanh/webhook): the listener installed on the instance
+- [webhook/Hook Rules](https://github.com/adnanh/webhook/blob/master/docs/Hook-Rules.md): the and, value and payload-hmac-sha256 trigger rules in `hooks.json`
+- [Creating a Linux service with systemd by Benjamin Morel](https://medium.com/@benmorel/creating-a-linux-service-with-systemd-611b5c8b91d6): article on how to build systemd process for Linux service
+- [GitHub Docs: Creating webhooks](https://docs.github.com/en/webhooks/using-webhooks/creating-webhooks): adding the repository webhook
+- [GitHub Docs: Webhook events and payloads](https://docs.github.com/en/webhooks/webhook-events-and-payloads): choosing `workflow_run` and the action / `workflow_run.conclusion` fields used in the trigger rules
+- [GitHub Docs: Validating webhook deliveries](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries): how the `X-Hub-Signature-256` HMAC signature works with the shared secret
+- [GitHub Docs: Viewing webhook deliveries](https://docs.github.com/en/webhooks/testing-and-troubleshooting-webhooks/viewing-webhook-deliveries): checking Recent Deliveries and response bodies
+- [Docker Docs: DockerHub webhooks](https://docs.docker.com/docker-hub/repos/manage/webhooks/): comparing DockerHub webhooks with GitHub webhooks
+- [Mermaid flowchart syntax](https://mermaid.js.org/syntax/flowchart.html): building the CD diagram
